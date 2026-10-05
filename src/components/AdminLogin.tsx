@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Anchor, Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { Anchor, ArrowLeft, Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
 
 interface AdminLoginProps {
   onSuccess: () => void;
+  onBack: () => void;
 }
 
 const ADMIN_PASSWORD = 'polka77';
 
-export function AdminLogin({ onSuccess }: AdminLoginProps) {
+export function AdminLogin({ onSuccess, onBack }: AdminLoginProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -30,7 +31,7 @@ export function AdminLogin({ onSuccess }: AdminLoginProps) {
       if (password === ADMIN_PASSWORD) {
         onSuccess();
       } else {
-        setError('Неверный логин или пароль');
+        setError('Неверный пароль');
         setLoading(false);
       }
     }, 500);
@@ -120,9 +121,18 @@ export function AdminLogin({ onSuccess }: AdminLoginProps) {
           </button>
         </form>
 
-        <p className="text-center text-xs text-slate-500 mt-6">
-          Доступ только для администраторов магазина
-        </p>
+        <div className="flex items-center justify-between mt-6">
+          <button
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition"
+          >
+            <ArrowLeft size={14} />
+            Вернуться в магазин
+          </button>
+          <span className="text-xs text-slate-500">
+            Доступ только для администраторов
+          </span>
+        </div>
       </div>
     </div>
   );

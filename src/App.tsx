@@ -29,36 +29,47 @@ const DEFAULT_FILTERS: Filters = {
   sort: 'popular',
 };
 
-function useHashRoute(): [string, (r: string) => void] {
-  const [route, setRoute] = useState(() => window.location.hash.replace(/^#/, '') || '/');
+function usePathname(): [string, (r: string) => void] {
+  const getPath = () => window.location.pathname || '/';
+  const [path, setPath] = useState(getPath);
   useEffect(() => {
-    const onChange = () => setRoute(window.location.hash.replace(/^#/, '') || '/');
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    const onPop = () => setPath(getPath());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
   const navigate = useCallback((r: string) => {
-    window.location.hash = r;
+    window.history.pushState({}, '', r);
+    setPath(r);
+    window.scrollTo(0, 0);
   }, []);
-  return [route, navigate];
+  return [path, navigate];
 }
 
 function App() {
-  const [route] = useHashRoute();
-  const isAdminRoute = route === '/admin' || route.startsWith('/admin');
+  const [path, navigate] = usePathname();
+  const isAdminRoute = path === '/admin' || path.startsWith('/admin');
 
   const [adminAuthed, setAdminAuthed] = useState(false);
 
   if (isAdminRoute) {
     if (!adminAuthed) {
-      return <AdminLogin onSuccess={() => setAdminAuthed(true)} />;
+      return (
+        <AdminLogin
+          onSuccess={() => setAdminAuthed(true)}
+          onBack={() => navigate('/')}
+        />
+      );
     }
-    return <AdminPanel onLogout={() => setAdminAuthed(false)} />;
+    return <AdminPanel onLogout={() => {
+      setAdminAuthed(false);
+      navigate('/');
+    }} />;
   }
 
-  return <Storefront />;
+  return <Storefront onAdminAccess={() => navigate('/admin')} />;
 }
 
-function Storefront() {
+function Storefront({ onAdminAccess }: { onAdminAccess: () => void }) {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -300,7 +311,10 @@ function Storefront() {
         </div>
       </section>
 
-      <Footer onCategorySelect={selectCategory} />
+      <Footer
+        onCategorySelect={selectCategory}
+        onAdminAccess={onAdminAccess}
+      />
 
       {/* Overlays */}
       <QuickViewModal

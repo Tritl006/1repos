@@ -1,12 +1,13 @@
-import { Facebook, Instagram, Send, Youtube } from 'lucide-react';
+import { Facebook, Instagram, Send, ShieldCheck, Youtube } from 'lucide-react';
 import { CATEGORIES } from '@/data/catalog';
 import type { CategoryId } from '@/data/types';
 
 interface FooterProps {
   onCategorySelect: (id: CategoryId | 'all') => void;
+  onAdminAccess: () => void;
 }
 
-export function Footer({ onCategorySelect }: FooterProps) {
+export function Footer({ onCategorySelect, onAdminAccess }: FooterProps) {
   return (
     <footer className="bg-slate-950 text-slate-400 mt-16">
       <div className="mx-auto max-w-7xl px-4 py-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,7 +80,16 @@ export function Footer({ onCategorySelect }: FooterProps) {
       <div className="border-t border-slate-800">
         <div className="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
           <span>© 2026 КлёвTech. Все права защищены.</span>
-          <span>Сделано с любовью к рыбалке</span>
+          <div className="flex items-center gap-4">
+            <span>Сделано с любовью к рыбалке</span>
+            <button
+              onClick={onAdminAccess}
+              className="inline-flex items-center gap-1 text-slate-500 hover:text-emerald-400 transition"
+            >
+              <ShieldCheck size={12} />
+              Вход для администратора
+            </button>
+          </div>
         </div>
       </div>
     </footer>
