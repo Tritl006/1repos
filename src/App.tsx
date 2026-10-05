@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { Header } from '@/components/Header';
 import { Hero } from '@/components/Hero';
@@ -9,7 +9,10 @@ import { CartDrawer } from '@/components/CartDrawer';
 import { CheckoutModal } from '@/components/CheckoutModal';
 import { AiAssistant } from '@/components/AiAssistant';
 import { Footer } from '@/components/Footer';
-import { PRODUCTS, PROMO_CODES } from '@/data/catalog';
+import { AdminLogin } from '@/components/AdminLogin';
+import { AdminPanel } from '@/components/AdminPanel';
+import { PROMO_CODES } from '@/data/catalog';
+import { fetchProducts } from '@/data/productsApi';
 import type { CartItem, CategoryId, FishingType, Product, SortOption } from '@/data/types';
 
 interface Filters {
@@ -26,7 +29,36 @@ const DEFAULT_FILTERS: Filters = {
   sort: 'popular',
 };
 
+function useHashRoute(): [string, (r: string) => void] {
+  const [route, setRoute] = useState(() => window.location.hash.replace(/^#/, '') || '/');
+  useEffect(() => {
+    const onChange = () => setRoute(window.location.hash.replace(/^#/, '') || '/');
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  const navigate = useCallback((r: string) => {
+    window.location.hash = r;
+  }, []);
+  return [route, navigate];
+}
+
 function App() {
+  const [route] = useHashRoute();
+  const isAdminRoute = route === '/admin' || route.startsWith('/admin');
+
+  const [adminAuthed, setAdminAuthed] = useState(false);
+
+  if (isAdminRoute) {
+    if (!adminAuthed) {
+      return <AdminLogin onSuccess={() => setAdminAuthed(true)} />;
+    }
+    return <AdminPanel onLogout={() => setAdminAuthed(false)} />;
+  }
+
+  return <Storefront />;
+}
+
+function Storefront() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -39,14 +71,23 @@ function App() {
   const [promo, setPromo] = useState('');
   const [discount, setDiscount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const catalogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetchProducts().then((p) => {
+      setProducts(p);
+      setLoadingProducts(false);
+    });
+  }, []);
 
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const subtotal = cart.reduce((s, i) => s + i.product.price * i.quantity, 0);
   const total = subtotal - Math.round(subtotal * discount);
 
   const filtered = useMemo(() => {
-    let list = PRODUCTS.filter((p) => {
+    let list = products.filter((p) => {
       if (filters.categories.length && !filters.categories.includes(p.category))
         return false;
       if (
@@ -82,7 +123,7 @@ function App() {
         list = [...list].sort((a, b) => b.popular - a.popular);
     }
     return list;
-  }, [filters, search]);
+  }, [filters, search, products]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -152,7 +193,13 @@ function App() {
 
   const resetFilters = () => setFilters(DEFAULT_FILTERS);
 
-  const wishlistProducts = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const wishlistProducts = products.filter((p) => wishlist.includes(p.id));
+
+  const handleCheckoutSuccess = () => {
+    setCart([]);
+    setPromo('');
+    setDiscount(0);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -173,7 +220,7 @@ function App() {
       <Hero onOpenCatalog={scrollToCatalog} />
 
       {/* AI Assistant */}
-      <AiAssistant onAddToCart={addToCart} />
+      <AiAssistant onAddToCart={addToCart} products={products} />
 
       {/* Catalog */}
       <section ref={catalogRef} className="mx-auto max-w-7xl px-4 py-12">
@@ -183,7 +230,9 @@ function App() {
               Каталог товаров
             </h2>
             <p className="text-slate-500 text-sm mt-1">
-              {filtered.length} {plural(filtered.length, ['товар', 'товара', 'товаров'])} в наличии
+              {loadingProducts
+                ? 'Загрузка…'
+                : `${filtered.length} ${plural(filtered.length, ['товар', 'товара', 'товаров'])} в наличии`}
             </p>
           </div>
           <button
@@ -205,7 +254,23 @@ function App() {
           />
 
           <div className="flex-1 min-w-0">
-            {filtered.length === 0 ? (
+            {loadingProducts ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="bg-white rounded-2xl border border-slate-100 overflow-hidden animate-pulse"
+                  >
+                    <div className="aspect-[4/3] bg-slate-200" />
+                    <div className="p-4 space-y-3">
+                      <div className="h-4 bg-slate-200 rounded w-3/4" />
+                      <div className="h-3 bg-slate-200 rounded w-1/2" />
+                      <div className="h-8 bg-slate-200 rounded" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-100 py-20 text-center">
                 <p className="text-slate-500">
                   Ничего не найдено. Попробуйте изменить фильтры.
@@ -266,6 +331,7 @@ function App() {
         items={cart}
         total={total}
         onClose={() => setCheckoutOpen(false)}
+        onSuccess={handleCheckoutSuccess}
       />
 
       {/* Wishlist drawer */}
@@ -309,9 +375,7 @@ function App() {
                         {p.price.toLocaleString('ru-RU')} ₽
                       </div>
                       <button
-                        onClick={() => {
-                          addToCart(p);
-                        }}
+                        onClick={() => addToCart(p)}
                         className="mt-2 text-xs font-semibold text-emerald-600 hover:text-emerald-500"
                       >
                         В корзину →

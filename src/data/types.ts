@@ -29,6 +29,7 @@ export interface Product {
   fishingTypes: FishingType[];
   description: string;
   inStock: boolean;
+  _dbId?: string;
 }
 
 export interface CartItem {

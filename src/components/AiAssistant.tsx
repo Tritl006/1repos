@@ -4,13 +4,13 @@ import {
   AI_FISH,
   AI_SEASON,
   AI_WATER,
-  PRODUCTS,
 } from '@/data/catalog';
 import type { Product } from '@/data/types';
 import { formatPrice } from './Rating';
 
 interface AiAssistantProps {
   onAddToCart: (p: Product) => void;
+  products: Product[];
 }
 
 const FISH_LABELS: Record<string, string> = {
@@ -35,10 +35,11 @@ function recommend(
   fish: string,
   season: string,
   water: string,
+  products: Product[],
 ): { products: Product[]; note: string } {
   const note = `Идеально подходит для ловли ${FISH_LABELS[fish]} ${SEASON_LABELS[season]} ${WATER_LABELS[water]}`;
 
-  const scored = PRODUCTS.map((p) => {
+  const scored = products.map((p) => {
     let score = 0;
     if (water === 'river' && p.fishingTypes.includes('river')) score += 3;
     if (water === 'still' && p.fishingTypes.includes('lake')) score += 3;
@@ -74,7 +75,7 @@ function recommend(
   return { products: scored, note };
 }
 
-export function AiAssistant({ onAddToCart }: AiAssistantProps) {
+export function AiAssistant({ onAddToCart, products }: AiAssistantProps) {
   const [fish, setFish] = useState<string | null>(null);
   const [season, setSeason] = useState<string | null>(null);
   const [water, setWater] = useState<string | null>(null);
@@ -90,7 +91,7 @@ export function AiAssistant({ onAddToCart }: AiAssistantProps) {
     setLoading(true);
     setResult(null);
     setTimeout(() => {
-      setResult(recommend(fish!, season!, water!));
+      setResult(recommend(fish!, season!, water!, products));
       setLoading(false);
     }, 900);
   };

@@ -52,7 +52,7 @@ export function Header({
             </span>
             <span className="hidden sm:flex items-center gap-1.5">
               <MapPin size={12} className="text-emerald-400" />
-              Москва, ул. Рыбацкая, 12
+              г. Назрань ул. 12 А
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-emerald-400">

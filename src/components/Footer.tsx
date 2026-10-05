@@ -70,7 +70,7 @@ export function Footer({ onCategorySelect }: FooterProps) {
           <h4 className="text-white font-semibold text-sm mb-3">Контакты</h4>
           <ul className="space-y-2 text-sm">
             <li>8 (800) 555-35-35</li>
-            <li>Москва, ул. Рыбацкая, 12</li>
+            <li>г. Назрань ул. 12 А</li>
             <li>пн–вс: 9:00 – 21:00</li>
             <li>info@klevtech.ru</li>
           </ul>
