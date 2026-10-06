@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Anchor,
   Boxes,
+  ChevronDown,
   ChevronRight,
   LogOut,
   Package,
@@ -19,6 +20,8 @@ import {
   STATUS_LABELS,
   type Order,
   type OrderStatus,
+  deleteOrder,
+  deleteOrders,
   fetchOrders,
   updateOrderStatus,
 } from '@/data/orders';
@@ -37,7 +40,7 @@ interface AdminPanelProps {
 
 type Tab = 'orders' | 'products';
 
-const ORDER_STATUSES: OrderStatus[] = ['new', 'in_progress', 'completed'];
+const ORDER_STATUSES: OrderStatus[] = ['new', 'in_progress', 'completed', 'cancelled'];
 
 export function AdminPanel({ onLogout }: AdminPanelProps) {
   const [tab, setTab] = useState<Tab>('orders');
@@ -69,6 +72,16 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
     await updateOrderStatus(id, status);
   };
 
+  const handleDeleteOrder = async (id: string) => {
+    const ok = await deleteOrder(id);
+    if (ok) await loadOrders();
+  };
+
+  const handleDeleteOrders = async (ids: string[]) => {
+    const ok = await deleteOrders(ids);
+    if (ok) await loadOrders();
+  };
+
   const handleSave = async (input: ProductFormInput) => {
     if (editing) {
       const ok = await updateProduct(editing.id, input);
@@ -86,7 +99,7 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteProduct = async (id: string) => {
     if (!confirm('Удалить товар?')) return;
     const ok = await deleteProduct(id);
     if (ok) await loadProducts();
@@ -94,7 +107,6 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Admin top bar */}
       <header className="bg-slate-950 text-white sticky top-0 z-30 shadow-lg">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -122,7 +134,6 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
       </header>
 
       <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Tabs */}
         <div className="flex gap-2 mb-6 border-b border-slate-200">
           <TabButton
             active={tab === 'orders'}
@@ -146,7 +157,12 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
             <span className="ml-3">Загрузка…</span>
           </div>
         ) : tab === 'orders' ? (
-          <OrdersTab orders={orders} onStatusChange={handleStatusChange} />
+          <OrdersTab
+            orders={orders}
+            onStatusChange={handleStatusChange}
+            onDeleteOrder={handleDeleteOrder}
+            onDeleteOrders={handleDeleteOrders}
+          />
         ) : (
           <ProductsTab
             products={products}
@@ -154,7 +170,7 @@ export function AdminPanel({ onLogout }: AdminPanelProps) {
               setEditing(p);
               setShowForm(true);
             }}
-            onDelete={handleDelete}
+            onDelete={handleDeleteProduct}
             onAdd={() => {
               setEditing(null);
               setShowForm(true);
@@ -212,13 +228,57 @@ function TabButton({
   );
 }
 
+/* ──────────────────────────────────────────────
+   ORDERS TAB — desktop table + mobile cards
+   ────────────────────────────────────────────── */
+
 function OrdersTab({
   orders,
   onStatusChange,
+  onDeleteOrder,
+  onDeleteOrders,
 }: {
   orders: Order[];
   onStatusChange: (id: string, status: OrderStatus) => void;
+  onDeleteOrder: (id: string) => void;
+  onDeleteOrders: (ids: string[]) => void;
 }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((prev) => {
+      if (prev.size === orders.length) return new Set();
+      return new Set(orders.map((o) => o.id));
+    });
+  };
+
+  const handleBulkDelete = () => {
+    if (selected.size === 0) return;
+    if (!confirm(`Вы уверены, что хотите удалить выбранные заказы (${selected.size})?`)) return;
+    onDeleteOrders(Array.from(selected));
+    setSelected(new Set());
+  };
+
+  const handleSingleDelete = (id: string) => {
+    if (!confirm('Вы уверены, что хотите удалить этот заказ?')) return;
+    onDeleteOrder(id);
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+
   if (orders.length === 0) {
     return (
       <div className="bg-white rounded-2xl border border-slate-100 py-20 text-center">
@@ -231,85 +291,412 @@ function OrdersTab({
     );
   }
 
+  const allSelected = selected.size === orders.length;
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 overflow-hidden">
-      <div className="overflow-x-auto">
+    <div className="space-y-4">
+      {/* Bulk action bar */}
+      {selected.size > 0 && (
+        <div className="sticky top-16 z-20 flex items-center justify-between rounded-xl bg-slate-900 text-white px-4 py-3 shadow-lg">
+          <span className="text-sm font-medium">
+            Выбрано: {selected.size}
+          </span>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setSelected(new Set())}
+              className="text-xs text-slate-300 hover:text-white px-3 py-2 rounded-lg hover:bg-slate-800 transition"
+            >
+              Снять выделение
+            </button>
+            <button
+              onClick={handleBulkDelete}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold bg-red-500 hover:bg-red-400 text-white rounded-lg px-4 py-2 transition"
+            >
+              <Trash2 size={16} />
+              Удалить выбранные
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop table */}
+      <div className="hidden lg:block bg-white rounded-2xl border border-slate-100 overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-slate-50 text-left text-xs font-semibold text-slate-500 uppercase">
+              <th className="px-4 py-3 w-10">
+                <Checkbox
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                />
+              </th>
+              <th className="px-4 py-3 w-8"></th>
               <th className="px-4 py-3">ID</th>
               <th className="px-4 py-3">Дата</th>
               <th className="px-4 py-3">Имя</th>
               <th className="px-4 py-3">Телефон</th>
               <th className="px-4 py-3">Адрес</th>
-              <th className="px-4 py-3">Состав</th>
               <th className="px-4 py-3">Сумма</th>
               <th className="px-4 py-3">Статус</th>
+              <th className="px-4 py-3"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {orders.map((o) => (
-              <tr key={o.id} className="hover:bg-slate-50/50">
-                <td className="px-4 py-3 text-slate-400 font-mono text-xs">
-                  {o.id.slice(0, 8)}
-                </td>
-                <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                  {new Date(o.created_at).toLocaleString('ru-RU', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-900">
-                  {o.customer_name}
-                </td>
-                <td className="px-4 py-3 text-slate-600">{o.phone}</td>
-                <td className="px-4 py-3 text-slate-600 max-w-[160px] truncate">
-                  {o.address}
-                </td>
-                <td className="px-4 py-3 text-slate-600 max-w-[220px]">
-                  <div className="space-y-0.5">
-                    {o.items.map((it, i) => (
-                      <div key={i} className="text-xs truncate">
-                        {it.title} × {it.quantity}
-                      </div>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                  {formatPrice(Number(o.total))}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex text-xs font-semibold px-2.5 py-1 rounded-full border ${STATUS_COLORS[o.status]}`}
-                    >
-                      {STATUS_LABELS[o.status]}
-                    </span>
-                    <select
-                      value={o.status}
-                      onChange={(e) =>
-                        onStatusChange(o.id, e.target.value as OrderStatus)
-                      }
-                      className="text-xs border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                    >
-                      {ORDER_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {STATUS_LABELS[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </td>
-              </tr>
+              <OrderTableRow
+                key={o.id}
+                order={o}
+                selected={selected.has(o.id)}
+                expanded={expanded === o.id}
+                onToggleSelect={() => toggleSelect(o.id)}
+                onToggleExpand={() =>
+                  setExpanded((prev) => (prev === o.id ? null : o.id))
+                }
+                onStatusChange={(s) => onStatusChange(o.id, s)}
+                onDelete={() => handleSingleDelete(o.id)}
+              />
             ))}
           </tbody>
         </table>
       </div>
+
+      {/* Mobile cards */}
+      <div className="lg:hidden space-y-3">
+        {orders.map((o) => (
+          <OrderCard
+            key={o.id}
+            order={o}
+            selected={selected.has(o.id)}
+            expanded={expanded === o.id}
+            onToggleSelect={() => toggleSelect(o.id)}
+            onToggleExpand={() =>
+              setExpanded((prev) => (prev === o.id ? null : o.id))
+            }
+            onStatusChange={(s) => onStatusChange(o.id, s)}
+            onDelete={() => handleSingleDelete(o.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 }
+
+function Checkbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      onClick={onChange}
+      className={`w-5 h-5 rounded border-2 flex items-center justify-center transition shrink-0 ${
+        checked
+          ? 'bg-emerald-500 border-emerald-500'
+          : 'border-slate-300 hover:border-emerald-400'
+      }`}
+    >
+      {checked && (
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path
+            d="M2 6l3 3 5-6"
+            stroke="white"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+function StatusBadge({ status }: { status: OrderStatus }) {
+  return (
+    <span
+      className={`inline-flex text-xs font-semibold px-2.5 py-1 rounded-full border whitespace-nowrap ${STATUS_COLORS[status]}`}
+    >
+      {STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+function StatusSelect({
+  value,
+  onChange,
+}: {
+  value: OrderStatus;
+  onChange: (s: OrderStatus) => void;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as OrderStatus)}
+      className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+    >
+      {ORDER_STATUSES.map((s) => (
+        <option key={s} value={s}>
+          {STATUS_LABELS[s]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function OrderTableRow({
+  order,
+  selected,
+  expanded,
+  onToggleSelect,
+  onToggleExpand,
+  onStatusChange,
+  onDelete,
+}: {
+  order: Order;
+  selected: boolean;
+  expanded: boolean;
+  onToggleSelect: () => void;
+  onToggleExpand: () => void;
+  onStatusChange: (s: OrderStatus) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <tr className={`hover:bg-slate-50/50 ${selected ? 'bg-emerald-50/40' : ''}`}>
+        <td className="px-4 py-3">
+          <Checkbox checked={selected} onChange={onToggleSelect} />
+        </td>
+        <td className="px-2 py-3">
+          <button
+            onClick={onToggleExpand}
+            className="p-1 rounded hover:bg-slate-200 text-slate-400 transition"
+          >
+            {expanded ? (
+              <ChevronDown size={16} />
+            ) : (
+              <ChevronRight size={16} />
+            )}
+          </button>
+        </td>
+        <td className="px-4 py-3 text-slate-400 font-mono text-xs">
+          {order.id.slice(0, 8)}
+        </td>
+        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+          {new Date(order.created_at).toLocaleString('ru-RU', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </td>
+        <td className="px-4 py-3 font-medium text-slate-900">
+          {order.customer_name}
+        </td>
+        <td className="px-4 py-3 text-slate-600">{order.phone}</td>
+        <td className="px-4 py-3 text-slate-600 max-w-[180px] truncate">
+          {order.address}
+        </td>
+        <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+          {formatPrice(Number(order.total))}
+        </td>
+        <td className="px-4 py-3">
+          <StatusSelect value={order.status} onChange={onStatusChange} />
+        </td>
+        <td className="px-4 py-3">
+          <button
+            onClick={onDelete}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition"
+          >
+            <Trash2 size={16} />
+          </button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="bg-slate-50/60">
+          <td colSpan={10} className="px-6 py-5">
+            <OrderDetails order={order} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function OrderCard({
+  order,
+  selected,
+  expanded,
+  onToggleSelect,
+  onToggleExpand,
+  onStatusChange,
+  onDelete,
+}: {
+  order: Order;
+  selected: boolean;
+  expanded: boolean;
+  onToggleSelect: () => void;
+  onToggleExpand: () => void;
+  onStatusChange: (s: OrderStatus) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div
+      className={`bg-white rounded-xl border ${
+        selected ? 'border-emerald-300 ring-1 ring-emerald-200' : 'border-slate-100'
+      } overflow-hidden`}
+    >
+      <div className="flex items-start gap-3 p-4">
+        <div className="pt-0.5">
+          <Checkbox checked={selected} onChange={onToggleSelect} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-mono text-slate-400">
+              #{order.id.slice(0, 8)}
+            </span>
+            <StatusBadge status={order.status} />
+          </div>
+          <h4 className="font-semibold text-slate-900 text-sm mt-1">
+            {order.customer_name}
+          </h4>
+          <p className="text-xs text-slate-500 mt-0.5">{order.phone}</p>
+          <p className="text-xs text-slate-500 mt-0.5 truncate">
+            {order.address}
+          </p>
+          <div className="flex items-center justify-between mt-2">
+            <span className="font-bold text-slate-900 text-sm">
+              {formatPrice(Number(order.total))}
+            </span>
+            <span className="text-xs text-slate-400">
+              {new Date(order.created_at).toLocaleString('ru-RU', {
+                day: '2-digit',
+                month: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 px-4 pb-3">
+        <button
+          onClick={onToggleExpand}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg py-2 transition"
+        >
+          {expanded ? (
+            <>
+              <ChevronDown size={14} /> Свернуть
+            </>
+          ) : (
+            <>
+              <ChevronRight size={14} /> Подробнее
+            </>
+          )}
+        </button>
+        <StatusSelect value={order.status} onChange={onStatusChange} />
+        <button
+          onClick={onDelete}
+          className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition"
+        >
+          <Trash2 size={16} />
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="border-t border-slate-100 p-4 bg-slate-50/50">
+          <OrderDetails order={order} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrderDetails({ order }: { order: Order }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid sm:grid-cols-2 gap-3">
+        <DetailRow label="Полный ID" value={order.id} mono />
+        <DetailRow
+          label="Дата и время"
+          value={new Date(order.created_at).toLocaleString('ru-RU', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        />
+        <DetailRow label="Имя" value={order.customer_name} />
+        <DetailRow label="Телефон" value={order.phone} />
+        <div className="sm:col-span-2">
+          <DetailRow label="Адрес доставки" value={order.address} full />
+        </div>
+      </div>
+
+      <div>
+        <h5 className="text-xs font-semibold text-slate-500 uppercase mb-2">
+          Состав заказа
+        </h5>
+        <div className="space-y-2">
+          {order.items.map((it, i) => (
+            <div
+              key={i}
+              className="flex items-center justify-between bg-white rounded-lg border border-slate-100 px-3 py-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-slate-900 truncate">
+                  {it.title}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {formatPrice(Number(it.price))} × {it.quantity} шт.
+                </p>
+              </div>
+              <span className="text-sm font-semibold text-slate-900 whitespace-nowrap pl-3">
+                {formatPrice(Number(it.price) * it.quantity)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+        <span className="font-semibold text-slate-700">Итого</span>
+        <span className="text-lg font-bold text-emerald-700">
+          {formatPrice(Number(order.total))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DetailRow({
+  label,
+  value,
+  mono,
+  full,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  full?: boolean;
+}) {
+  return (
+    <div className={full ? 'sm:col-span-2' : ''}>
+      <p className="text-xs text-slate-400 font-medium mb-0.5">{label}</p>
+      <p
+        className={`text-sm text-slate-800 break-words ${mono ? 'font-mono text-xs' : ''}`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+/* ──────────────────────────────────────────────
+   PRODUCTS TAB
+   ────────────────────────────────────────────── */
 
 function ProductsTab({
   products,
