@@ -1,0 +1,9 @@
+{
+  "projectId": "71516981",
+  "functions": {
+    "send-order-telegram": {
+      "hasChanged": false,
+      "hash": "8fbaed609ede35cbc8df14098c9a141e0d309ca24429d29d6f0bfe232767c2f3"
+    }
+  }
+}

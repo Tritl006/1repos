@@ -34,31 +34,27 @@ export async function insertOrder(
   address: string,
   items: CartItem[],
   total: number,
-): Promise<Order | null> {
+): Promise<boolean> {
   const orderItems = items.map((i) => ({
     title: i.product.title,
     price: i.product.price,
     quantity: i.quantity,
   }));
 
-  const { data, error } = await supabase
-    .from('orders')
-    .insert({
-      customer_name: name,
-      phone,
-      address,
-      items: orderItems,
-      total,
-      status: 'new',
-    })
-    .select()
-    .maybeSingle();
+  const { error } = await supabase.from('orders').insert({
+    customer_name: name,
+    phone,
+    address,
+    items: orderItems,
+    total,
+    status: 'new',
+  });
 
   if (error) {
     console.error('insertOrder error', error);
-    return null;
+    return false;
   }
-  return data as Order | null;
+  return true;
 }
 
 export async function fetchOrders(): Promise<Order[]> {

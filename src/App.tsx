@@ -11,8 +11,10 @@ import { AiAssistant } from '@/components/AiAssistant';
 import { Footer } from '@/components/Footer';
 import { AdminLogin } from '@/components/AdminLogin';
 import { AdminPanel } from '@/components/AdminPanel';
+import { supabase } from '@/lib/supabase';
 import { PROMO_CODES } from '@/data/catalog';
 import { fetchProducts } from '@/data/productsApi';
+import type { Session } from '@supabase/supabase-js';
 import type { CartItem, CategoryId, FishingType, Product, SortOption } from '@/data/types';
 
 interface Filters {
@@ -49,19 +51,41 @@ function App() {
   const [path, navigate] = usePathname();
   const isAdminRoute = path === '/admin' || path.startsWith('/admin');
 
-  const [adminAuthed, setAdminAuthed] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setCheckingSession(false);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   if (isAdminRoute) {
-    if (!adminAuthed) {
+    if (checkingSession) {
+      return (
+        <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+          Проверка доступа…
+        </div>
+      );
+    }
+    if (!session) {
       return (
         <AdminLogin
-          onSuccess={() => setAdminAuthed(true)}
+          onSuccess={() => setSession(null)}
           onBack={() => navigate('/')}
         />
       );
     }
-    return <AdminPanel onLogout={() => {
-      setAdminAuthed(false);
+    return <AdminPanel onLogout={async () => {
+      await supabase.auth.signOut();
+      setSession(null);
       navigate('/');
     }} />;
   }

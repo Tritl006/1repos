@@ -1,25 +1,24 @@
 import { useState } from 'react';
-import { Anchor, ArrowLeft, Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { Anchor, ArrowLeft, Eye, EyeOff, Lock, LogIn, Mail, ShieldCheck } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 interface AdminLoginProps {
   onSuccess: () => void;
   onBack: () => void;
 }
 
-const ADMIN_PASSWORD = 'polka77';
-
 export function AdminLogin({ onSuccess, onBack }: AdminLoginProps) {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!username.trim()) {
-      setError('Введите логин');
+    if (!email.trim()) {
+      setError('Введите email');
       return;
     }
     if (!password) {
@@ -27,14 +26,16 @@ export function AdminLogin({ onSuccess, onBack }: AdminLoginProps) {
       return;
     }
     setLoading(true);
-    setTimeout(() => {
-      if (password === ADMIN_PASSWORD) {
-        onSuccess();
-      } else {
-        setError('Неверный пароль');
-        setLoading(false);
-      }
-    }, 500);
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (authError) {
+      setError('Неверный email или пароль');
+      setLoading(false);
+      return;
+    }
+    onSuccess();
   };
 
   return (
@@ -62,18 +63,19 @@ export function AdminLogin({ onSuccess, onBack }: AdminLoginProps) {
         >
           <div>
             <label className="text-xs font-medium text-slate-300 mb-1.5 block">
-              Логин
+              Email
             </label>
             <div className="relative">
-              <User
+              <Mail
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@example.com"
+                autoComplete="username"
                 className="w-full rounded-xl bg-slate-900/60 border border-slate-700 text-white placeholder:text-slate-500 pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
               />
             </div>
@@ -93,6 +95,7 @@ export function AdminLogin({ onSuccess, onBack }: AdminLoginProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
+                autoComplete="current-password"
                 className="w-full rounded-xl bg-slate-900/60 border border-slate-700 text-white placeholder:text-slate-500 pl-10 pr-10 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
               />
               <button

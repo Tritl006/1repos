@@ -1,0 +1,2 @@
+[functions.send-order-telegram]
+verify_jwt = false
